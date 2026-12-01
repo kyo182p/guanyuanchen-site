@@ -1,0 +1,28 @@
+{
+ "note": "觀元辰 3D 造景網站用到的第三方程式與參考作品。程序化 3D 物件(models/)與檢視頁程式是本專案自製;沒有使用 CC-BY、付費素材或網路下載的圖片。",
+ "items": [
+  {
+   "name": "three.js r160(three@0.160.0)",
+   "license": "MIT",
+   "copyright": "Copyright © 2010-2023 three.js authors",
+   "url": "https://github.com/mrdoob/three.js",
+   "license_file": "vendor/three-r160/LICENSE",
+   "used_for": "檢視頁與預覽頁的 3D 繪圖:three.module.js、GLTFLoader、OrbitControls、RoomEnvironment、BufferGeometryUtils(放在 viewer/vendor/three-r160/,不連外);打包工具另用 GLTFExporter、TextureUtils(不進預覽資料夾)。",
+   "plain_name": "three.js（3D 繪圖程式庫）",
+   "plain_license": "MIT 授權（可以自由使用，要保留原作者的版權聲明）",
+   "plain_used_for": "讓網頁畫出 3D 房間，可以用手指或滑鼠轉動、放大畫面。程式放在這個網站自己的資料夾裡，不會連到別的網站。"
+  },
+  {
+   "name": "Vermilion Gate",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2026 ahmedomar365",
+   "url": "https://github.com/ahmedomar365/phantom_blade_zero_fable",
+   "license_file": "licenses/LICENSE-vermilion-gate.txt",
+   "used_for": "models/kit 的網格建構器（MB）、TRS、fbm/normal_map 改寫自 Vermilion Gate（MIT）；沒有使用該專案的模型、貼圖或其他素材（見 spike/README.md、models/kit/__init__.py）。",
+   "plain_name": "Vermilion Gate（用程式做 3D 模型的範例專案）",
+   "plain_license": "MIT 授權（可以自由使用，要保留原作者的版權聲明）",
+   "plain_used_for": "這個網站的 3D 物件是用本專案自己的建模工具做的；建模工具裡有一部分程式改寫自它（網格建構、位置旋轉縮放、雜訊貼圖）。沒有用到它的模型、貼圖或配色。依授權規定附上授權全文。"
+  }
+ ],
+ "note_plain": "第 13 週加 plain_* 欄位:預覽頁「授權與出處」對話框給家人看的白話說明(不寫檔案路徑、工具名);name、used_for 等原欄位給開發用,不變。"
+}

@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>觀元辰房間預覽</title>
+<!-- 這是 dist/preview 的範本:由 viewer/tools/pack_rooms.js 複製過去,路徑相對於 dist/preview/ -->
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- 第 8 週:favicon 改成檔案(成品網址擋 data: 網址) -->
+<style>
+:root { --bg: #15110f; --panel: #1f1916; --line: #3a2d26; --text: #eadfce; --muted: #a8968a; --accent: #c8402c; --gold: #d9a441; --chip: #2b221d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+body { display: flex; flex-direction: column; min-height: 100vh; }
+header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 auto 0 0; color: var(--gold); letter-spacing: .06em; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; }
+.bar[hidden], [hidden] { display: none !important; }
+button { min-height: 44px; border: 1px solid var(--line); background: var(--chip); color: var(--text); padding: 4px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); background: #4a3618; }
+/* 第 18 週:選中的房間、加持按鈕前面加打勾(不只靠顏色);打勾不念出來 */
+[data-room][aria-pressed="true"]::before, [data-bless][aria-pressed="true"]::before { content: "✓ "; content: "✓ " / ""; }
+.now { color: var(--muted); font-size: 13px; }
+.stage { position: relative; flex: 1; min-height: 60vh; margin: 0 12px; background: #b9b3aa; border: 1px solid var(--line); overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage canvas:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.msg { padding: 8px 12px 14px; color: var(--muted); font-size: 13px; }
+.msg.err { color: #ffd2c8; font-size: 15px; }
+.fatal { position: fixed; inset: 0; background: rgba(21, 17, 15, .96); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+.fatal div { max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.fatal button { background: var(--accent); border-color: var(--accent); color: #fff; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; max-width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h2 { font-size: 16px; margin: 0 0 8px; color: var(--gold); }
+dialog a { color: var(--gold); }
+/* 第 13 週:授權全文連結、關閉按鈕的觸控目標 ≥ 44 px */
+#creditsList { padding-left: 18px; }
+#creditsList li { margin: 0 0 10px; }
+#creditsList a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 8px; margin-left: -8px; }
+#creditsList .loading { color: var(--muted); }
+.dbg { padding: 0 12px 10px; color: var(--muted); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hint { color: var(--muted); font-size: 14px; }
+/* 第 18 週:3D 畫面中間的蓋層(載入中:轉圈;讀不到:白話說明 +「再試一次」) */
+.ov { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(21, 17, 15, .45); pointer-events: none; }
+.ov > div { max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; text-align: center; }
+.ov p { margin: 0; font-size: 15px; }
+.ov button { pointer-events: auto; margin-top: 10px; background: var(--accent); border-color: var(--accent); color: #fff; min-width: 44px; }
+.ov.err p { color: #ffd2c8; }
+.spin { width: 32px; height: 32px; margin: 0 auto 8px; border: 4px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+/* 第 9 週:強調物件的說明小標籤(點選/觸控/鍵盤) */
+.tag { position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 10px)); pointer-events: none; z-index: 2;
+  background: rgba(21, 17, 15, .92); color: var(--text); border: 1px solid var(--gold); border-radius: 8px; padding: 4px 10px;
+  font-size: 14px; white-space: nowrap; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.tag b { color: var(--gold); margin-right: 6px; }
+.tag::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: inherit;
+  border-right: 1px solid var(--gold); border-bottom: 1px solid var(--gold); transform: rotate(45deg); }
+.tagbar { padding-top: 6px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three-r160/build/three.module.js",
+  "three/addons/": "./vendor/three-r160/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>觀元辰 房間預覽</h1>
+  <button id="btnCredits" type="button">授權與出處</button>
+</header>
+<div class="bar">
+  <button data-room="courtyard" aria-pressed="false">庭院</button>
+  <button data-room="living" aria-pressed="false">客廳</button>
+  <button data-room="bedroom" aria-pressed="false">臥室</button>
+  <button data-room="kitchen" aria-pressed="false">廚房</button>
+</div>
+<div class="bar">
+  <span class="now" id="blessNow">目前：加持前</span>
+  <button data-bless="before" aria-pressed="true">加持前</button>
+  <button data-bless="after" aria-pressed="false">加持後</button>
+  <button type="button" id="btnWalls" aria-pressed="false" aria-controls="c" hidden>隱藏牆</button>
+</div>
+<div class="stage"><canvas id="c" tabindex="0" aria-label="房間 3D 畫面：拖曳轉動；方向鍵平移、Shift+方向鍵轉動；點一下清單物件看說明，N/P 鍵換下一件/上一件，Esc 收起"></canvas>
+  <div class="tag" id="tag" hidden></div>
+  <div class="ov" id="ov" role="status" aria-live="polite" hidden><div>
+    <div class="spin" id="ovSpin" aria-hidden="true"></div>
+    <p id="ovText">載入中…</p>
+    <button type="button" id="btnRetry" hidden>再試一次</button>
+  </div></div></div>
+<div class="bar tagbar">
+  <button type="button" id="tagPrev" aria-label="上一件清單物件的說明">‹ 上一件</button>
+  <button type="button" id="tagNext" aria-label="下一件清單物件的說明">下一件 ›</button>
+  <span class="hint">點畫面裡的清單物件看編號和名稱</span>
+</div>
+<div class="msg" id="msg" role="status">載入中…</div>
+<!-- 第 13 週:技術數字(三角面、draw call、fps)只在測試用模式(網址加 ?debug=1)顯示;給家人看的狀態列只寫白話 -->
+<div class="dbg" id="dbg" hidden></div>
+<div class="sr" id="tagLive" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
+<dialog id="credits" aria-labelledby="creditsTitle">
+  <h2 id="creditsTitle">授權與出處</h2>
+  <ul id="creditsList"><li class="loading">讀取中…</li></ul>
+  <p>3D 物件是本專案自己做的。</p>
+  <form method="dialog"><button>關閉</button></form>
+</dialog>
+<div class="fatal" id="fatal" hidden><div role="alert">
+  <p>3D 顯示元件沒有載入成功。</p>
+  <p class="hint">請按「重新整理」再試一次；還是不行，可能是網路不穩或瀏覽器版本太舊。</p>
+  <button type="button" id="btnReload">重新整理</button>
+</div></div>
+<script>
+// 第 13 週:不用行內事件(onclick= 這類屬性);嚴格 CSP(不允許 unsafe-inline)下行內事件會被擋,按了沒反應
+document.getElementById('btnReload').addEventListener('click', function () { location.reload(); });
+// 第 18 週:改看內部旗標 __gycReady(主程式跑完設定才設);測試掛鉤 __preview 只在 ?debug=1 時掛
+window.addEventListener('load', function () { if (!window.__gycReady) document.getElementById('fatal').hidden = false; });
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeByMaterial, setNoShadow } from './merge-by-material.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2500);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.listenToKeyEvents(canvas);
+// 第 18 週:按需重畫——畫面有變(轉動、阻尼還在動、切房間、切加持、隱藏牆、標籤、視窗大小)才設 dirty,下一格才 render;
+// ?debug=1 照舊每格重畫(才量得到 fps)。場景裡沒有會自己動的東西(沒有動畫、沒有跟時間有關的材質),不動時不畫。
+let dirty = true;
+const invalidate = () => { dirty = true; };
+const b2t = (v) => new THREE.Vector3(v[0], v[2], -v[1]);
+const BLESS = { before: '加持前', after: '加持後' };
+const LIGHTS = [
+  { off: [-0.9, -1.5, 1.0], color: [1.0, 0.80, 0.56], k: 2.6, shadow: true },
+  { off: [1.4, -1.0, 0.1], color: [1.0, 0.62, 0.38], k: 0.6 },
+  { off: [0.7, 1.3, 1.2], color: [1.0, 0.72, 0.45], k: 2.0 },
+  { off: [0.0, -1.2, -0.6], color: [1.0, 0.5, 0.25], k: 0.3 },
+];
+scene.add(new THREE.HemisphereLight(0xffe0c0, 0x201008, 0.25));
+const rig = new THREE.Group(); scene.add(rig);
+function lights(center, size) {
+  rig.clear();
+  for (const L of LIGHTS) {
+    const d = new THREE.DirectionalLight(new THREE.Color(...L.color), L.k);
+    d.position.copy(center).add(b2t(L.off).multiplyScalar(size)); d.target.position.copy(center);
+    rig.add(d, d.target);
+    if (L.shadow) {
+      d.castShadow = true; d.shadow.mapSize.set(2048, 2048);
+      const s = d.shadow.camera; s.left = s.bottom = -size; s.right = s.top = size; s.near = 0.01; s.far = size * 6;
+      d.shadow.bias = -0.0005; d.shadow.normalBias = 0.01;
+    }
+  }
+}
+
+// ---------- 第 9 週:背景(全部在頁面內產生,不載外部資源、不用 data: 網址) ----------
+// 庭院(outdoor):漸層天空球(加持前陰灰、加持後晴藍)+ 一路延伸到地平線的地面 + 兩圈遠山剪影 + 霧(遠處淡進地平線的顏色)。
+// 室內(indoor):暖灰漸層背景(像攝影棚的布幕),沒有黑底。
+const SKY = {
+  before: { zenith: [0.42, 0.45, 0.50], horizon: [0.70, 0.70, 0.68], ground: [0.16, 0.085, 0.04], hillNear: [0.30, 0.32, 0.29], hillFar: [0.45, 0.47, 0.46] },
+  after: { zenith: [0.13, 0.36, 0.85], horizon: [0.68, 0.82, 0.95], ground: [0.05, 0.27, 0.15], hillNear: [0.16, 0.36, 0.22], hillFar: [0.38, 0.52, 0.58] },
+};
+const lin = (c) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace);
+const backdrop = new THREE.Group(); backdrop.name = 'backdrop'; scene.add(backdrop);
+const skyGeo = new THREE.SphereGeometry(1800, 32, 16);
+const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false });
+const sky = new THREE.Mesh(skyGeo, skyMat); sky.renderOrder = -10;
+skyGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count * 3), 3));
+const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1500, 64), groundMat);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = false;
+function hillRing(R0, R1, hMin, hMax, n, seed) {   // 一圈低矮山丘剪影(帶厚度,從哪邊看都是實心)
+  const pos = [], idx = [];
+  let r = seed;
+  const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const h = hMin + (hMax - hMin) * (0.5 + 0.25 * Math.sin(3 * a + ph[0]) + 0.17 * Math.sin(7 * a + ph[1]) + 0.08 * Math.sin(17 * a + ph[2]));
+    const c = Math.cos(a), s = Math.sin(a);
+    pos.push(c * R1, -1, s * R1, c * (R0 + R1) / 2, h, s * (R0 + R1) / 2, c * R0, -1, s * R0);
+    if (i < n) { const k = i * 3; idx.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const hillNearMat = new THREE.MeshLambertMaterial(), hillFarMat = new THREE.MeshLambertMaterial();
+const hillNear = new THREE.Mesh(hillRing(170, 250, 3, 15, 96, 7), hillNearMat);
+const hillFar = new THREE.Mesh(hillRing(330, 460, 10, 38, 96, 11), hillFarMat);
+backdrop.add(sky, ground, hillNear, hillFar);
+// 第 10 週:院地邊緣羽化——院地外圍一圈 3 m 寬的過渡帶(頂點色從院地底色漸變到遠方地面色),院地不再像一塊地毯鋪在大地上。
+// 位置 = 院地(g22_lot_*)的包圍盒,顏色 = 院地底板材質色 × 頂點色(載入時從院地最大的三角形取),環境光強度和院地一樣;
+// 外圈越來越透明(不透明度 1 → 0),最外緣完全透出遠方地面,所以兩邊的光照差異不會出現新的接縫。只有 6 圈 × 4 邊,48 個三角形。
+const FEATHER_W = 3.0, FEATHER_N = 6;
+const featherGeo = new THREE.BufferGeometry();
+const featherMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.35 });
+const feather = new THREE.Mesh(featherGeo, featherMat); feather.name = 'lot_feather'; feather.receiveShadow = true;
+backdrop.add(feather);
+function setFeather(lot) {
+  if (!lot) { feather.visible = false; return; }
+  const { box, color } = lot, pos = [], col = [], idx = [];
+  for (let k = 0; k <= FEATHER_N; k++) {
+    const d = FEATHER_W * k / FEATHER_N, t = k / FEATHER_N, s = t * t * (3 - 2 * t);
+    const x0 = box.min.x - d, x1 = box.max.x + d, z0 = box.min.z - d, z1 = box.max.z + d;
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { pos.push(x, -0.012, z); col.push(color.r, color.g, color.b, 1 - s); }
+    if (k < FEATHER_N) for (let e = 0; e < 4; e++) {
+      const a = k * 4 + e, b = k * 4 + (e + 1) % 4, a2 = a + 4, b2 = b + 4;
+      idx.push(a, b, a2, b, b2, a2);          // 由上往下看逆時針(法線朝上)
+    }
+  }
+  featherGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  featherGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  featherGeo.setIndex(idx); featherGeo.computeVertexNormals(); featherGeo.computeBoundingSphere();
+  feather.visible = true;
+}
+const fog = new THREE.Fog(0xffffff, 60, 380);
+const indoorCanvas = document.createElement('canvas'); indoorCanvas.width = 4; indoorCanvas.height = 256;
+const indoorTex = new THREE.CanvasTexture(indoorCanvas); indoorTex.colorSpace = THREE.SRGBColorSpace;
+(() => {   // 室內背景:上淺下深的暖灰(CanvasTexture 直接用畫布,不經過 data: 網址)
+  const g = indoorCanvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#ddd3c6'); gr.addColorStop(0.6, '#c3b6a5'); gr.addColorStop(1, '#a8998a');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+})();
+function setBackdrop(kind, bless, lot) {
+  if (kind === 'outdoor') {
+    const S = SKY[bless] || SKY.before, z = lin(S.zenith), h = lin(S.horizon);
+    const p = skyGeo.attributes.position, col = skyGeo.attributes.color, c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const t = Math.max(0, p.getY(i) / 1800);
+      c.copy(h).lerp(z, Math.pow(t, 0.55)); col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+    groundMat.color.copy(lin(S.ground)); hillNearMat.color.copy(lin(S.hillNear)); hillFarMat.color.copy(lin(S.hillFar));
+    setFeather(lot);
+    fog.color.copy(h);
+    scene.fog = fog; scene.background = h.clone(); backdrop.visible = true;
+  } else {
+    scene.fog = null; scene.background = indoorTex; backdrop.visible = false;
+  }
+}
+// 鏡頭轉動範圍:不能轉到地面下(看到地面邊緣或天空球下半),距離有上限(地面邊緣一直藏在霧裡)
+const ORBIT = { outdoor: { maxPolar: 80, minDist: 6, maxDist: 80, maxTarget: 40 }, indoor: { maxPolar: 84, minDist: 1.5, maxDist: 16, maxTarget: 6 } };
+let orbitKind = 'indoor';
+function setOrbit(kind) {
+  orbitKind = kind; const o = ORBIT[kind];
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(o.maxPolar); controls.minDistance = o.minDist; controls.maxDistance = o.maxDist;
+}
+controls.addEventListener('change', () => {   // 平移也不能把注視點拖到地面下或太遠
+  invalidate();
+  const o = ORBIT[orbitKind], t = controls.target;
+  const lim = Math.hypot(t.x, t.z);
+  if (t.y < 0 || lim > o.maxTarget) {
+    const d = camera.position.clone().sub(t);
+    t.y = Math.max(0, t.y);
+    if (lim > o.maxTarget) { t.x *= o.maxTarget / lim; t.z *= o.maxTarget / lim; }
+    camera.position.copy(t).add(d);
+  }
+});
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+  invalidate();
+}
+new ResizeObserver(resize).observe(canvas.parentElement);
+function showMsg(t, err) { $('msg').textContent = t; $('msg').classList.toggle('err', !!err); }
+// 第 18 週:3D 畫面中間的蓋層。kind = 'loading'(轉圈 +「載入中…」)、'error'(白話說明 +「再試一次」)、null(收起)
+function showOverlay(kind, name) {   // name:讀不到時寫出的房間名(房間按鈕上的中文)
+  $('ov').hidden = !kind; $('ov').classList.toggle('err', kind === 'error');
+  $('ovSpin').hidden = kind !== 'loading'; $('btnRetry').hidden = kind !== 'error';
+  $('ovText').textContent = kind === 'error' ? `${name}的資料讀不到，可能是網路不穩。請按「再試一次」；還是不行就重新整理頁面。` : '載入中…';
+}
+// 第 13 週:測試用模式(網址 ?debug=1)才顯示三角面、draw call、fps
+const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+const fps = { n: 0, t0: performance.now(), v: '—' };   // 第一秒還沒量到,先顯示「—」
+function showDebug() {
+  if (!DEBUG || !state.stats || state.stats.error) return;   // 第 18 週:房間讀不到時 stats 沒有面數,不顯示(以前 debug 模式會每秒丟一次錯)
+  const s = state.stats;
+  $('dbg').hidden = false;
+  $('dbg').textContent = `測試用：${s.tris.toLocaleString()} 三角面 · draw call ${s.calls} · ${fps.v} fps`;
+}
+
+const loader = new GLTFLoader();
+const state = { room: null, bless: 'before', rooms: {}, stats: null, tag: null, wallsHidden: false };
+const cache = {};
+// 一個房間一個檔(glTF):根節點下 before / after 兩組,每件物件一個節點(userData.objId)。載入後兩組各依材質合併一次,一次只顯示一組。
+// 第 8 週:成品網址不提供 .glb 類型、也擋 data: 網址。房間檔改存成 rooms/<room>.json = {gltf, bin64},
+// 這裡 fetch 進來、自己組回 GLB 的 ArrayBuffer,再交給 loader.parseAsync(不用 data:、blob: 網址)。
+async function fetchRoom(room) {
+  const r = await fetch(`rooms/${room}.json`);
+  if (!r.ok) throw new Error('room ' + r.status);
+  const { gltf, bin64 } = await r.json();
+  const raw = atob(bin64); const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  const js = new TextEncoder().encode(JSON.stringify(gltf));
+  const jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
+  const out = new Uint8Array(12 + 8 + jl + 8 + bl); const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(js, 20);
+  const o2 = 20 + jl; dv.setUint32(o2, bl, true); dv.setUint32(o2 + 4, 0x004E4942, true); out.set(bin, o2 + 8);
+  return out.buffer;
+}
+// 第 9 週:天空件(彩虹)半透明、下緣淡出(兩端淡入地平線/山丘);天空件不投影
+const SKY_FX = /^g23_rainbow$/, SKY_OBJ = /^(g23_rainbow|g19_airplane)$/;
+function skyFade(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSkyY;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSkyY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSkyY;')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= smoothstep(0.0, 9.0, vSkyY);');
+  };
+  m.customProgramCacheKey = () => 'skyfade';
+}
+// 第 11 週:室內的牆(後牆、側牆:objectId 開頭 g01_wall_)可以用「隱藏牆」按鈕藏起來;柱子、掛在牆上的東西、廚房窗照常顯示。
+const WALL_RX = /^g01_wall_/;
+// 第 12 週:牆外物件(一族):有牆的室內房間裡,底面中心(離地 0.3 m 內那一段的包圍盒中心)在「地板+牆」俯視範圍外的物件
+// (窗外的人、窗外景物)。和擺放檢查 O1(viewer/test/placement_check.py outside_objs)同一個定義;隱藏牆時跟著牆一起藏。
+const FLOOR_RX = /^g01_floor_/;
+function markOutside(grp) {
+  const id = (o) => o.userData.objId || '';
+  const kids = grp.children, room = kids.filter((o) => FLOOR_RX.test(id(o)) || WALL_RX.test(id(o)));
+  kids.forEach((o) => { delete o.userData.outside; });
+  if (!kids.some((o) => WALL_RX.test(id(o)))) return [];
+  grp.updateMatrixWorld(true);
+  const R = new THREE.Box3(); room.forEach((o) => R.expandByObject(o));
+  const v = new THREE.Vector3(), out = [];
+  for (const o of kids) {
+    if (room.includes(o) || SKY_OBJ.test(id(o))) continue;
+    const bb = new THREE.Box3().setFromObject(o); if (bb.isEmpty()) continue;
+    const lim = bb.min.y + 0.3; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    o.traverse((m) => {
+      if (!m.isMesh) return; const p = m.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (v.y <= lim) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); } }
+    });
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 0.01;
+    if (cx < R.min.x - t || cx > R.max.x + t || cz < R.min.z - t || cz > R.max.z + t) { o.userData.outside = true; out.push(o); }
+  }
+  return out;
+}
+// 點選用:強調物件的三角形(世界座標)+ 每個三角形屬於哪一件(陪襯 = -1,只擋視線、不能點;牆 = -2,牆藏起來時不擋)
+function buildPick(grp) {
+  const items = [], parts = [], ids = [];
+  grp.updateMatrixWorld(true);
+  grp.children.forEach((o) => {
+    const lab = o.userData.filler ? null : o.userData.label;
+    // 第 12 週:牆外的陪襯 = -3(隱藏牆時跟著牆不擋);牆外的強調物件在 items 上記 outside(隱藏牆時不能點、鍵盤跳過)
+    const id = lab ? items.length : (WALL_RX.test(o.userData.objId || '') ? -2 : (o.userData.outside ? -3 : -1));
+    if (lab) {
+      const box = new THREE.Box3().setFromObject(o);
+      items.push({ no: String(lab.no), name: lab.name, objId: o.userData.objId, outside: !!o.userData.outside, box, top: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2) });
+    }
+    o.traverse((m) => {
+      if (!m.isMesh || [].concat(m.material).some((x) => x.transparent && x.opacity < 0.6 && !lab)) return;
+      const g = m.geometry, p = g.attributes.position, ix = g.index;
+      const n = ix ? ix.count : p.count, v = new THREE.Vector3(), arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+      parts.push(arr); ids.push([id, n / 3]);
+    });
+  });
+  const total = parts.reduce((a, x) => a + x.length, 0), pos = new Float32Array(total), tri = new Int16Array(total / 9);
+  let o = 0, t = 0;
+  parts.forEach((x, k) => { pos.set(x, o); o += x.length; tri.fill(ids[k][0], t, t + ids[k][1]); t += ids[k][1]; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  // 依清單編號排序(鍵盤切換的順序);三角形上記的是排序前的序號,要跟著換
+  const idx = items.map((x, i) => i).sort((a, b) => (+items[a].no || 999) - (+items[b].no || 999) || items[a].name.localeCompare(items[b].name));
+  const remap = new Int16Array(items.length); idx.forEach((old, nw) => { remap[old] = nw; });
+  for (let i = 0; i < tri.length; i++) if (tri[i] >= 0) tri[i] = remap[tri[i]];
+  return { items: idx.map((i) => items[i]), mesh, tri };
+}
+async function loadRoom(room) {
+  if (!cache[room]) cache[room] = fetchRoom(room).then((buf) => loader.parseAsync(buf, '')).then((g) => {
+    const root = g.scene.getObjectByName('room_' + room) || g.scene.children[0];
+    root.updateMatrixWorld(true);
+    const out = { info: root.userData, groups: {} };
+    for (const bless of ['before', 'after']) {
+      const grp = root.children.find((c) => c.userData.bless === bless || c.name === bless);
+      let items = 0;
+      grp.children.forEach((o) => {
+        if (!o.userData.filler && o.userData.label) items++;   // 第 9 週:件數只算強調物件(陪襯不算)
+        const skyObj = SKY_OBJ.test(o.userData.objId || '');
+        o.traverse((m) => {
+          if (!m.isMesh) return;
+          m.castShadow = !skyObj; m.receiveShadow = !skyObj;
+          if (SKY_FX.test(o.userData.objId || '')) {
+            m.material = [].concat(m.material).map((mt) => { const c = mt.clone(); c.transparent = true; c.opacity = 0.62; c.depthWrite = false; c.userData.skyFade = true; return c; })[0];
+          }
+          for (const mt of [].concat(m.material)) if ('envMapIntensity' in mt) mt.envMapIntensity = 0.35;
+        });
+        setNoShadow(o);
+      });
+      let lot = null;   // 第 10 週:院地包圍盒與底板顏色(給邊緣羽化用);底板 = 院地裡面積最大的三角形所在的材質
+      grp.children.forEach((o) => {
+        if (!/^g22_lot_/.test(o.userData.objId || '')) return;
+        let best = 0, color = null;
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3();
+        o.traverse((m) => {
+          if (!m.isMesh) return;
+          const g = m.geometry, p = g.attributes.position, ix = g.index, mats = [].concat(m.material);
+          const groups = g.groups.length ? g.groups : [{ start: 0, count: ix ? ix.count : p.count, materialIndex: 0 }];
+          for (const gr of groups) for (let t = gr.start; t < gr.start + gr.count; t += 3) {
+            const i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2;
+            a.fromBufferAttribute(p, i1).sub(cc.fromBufferAttribute(p, i0)); b.fromBufferAttribute(p, i2).sub(cc);
+            const ar = a.cross(b).length();
+            if (ar > best) {
+              best = ar; color = (mats[gr.materialIndex] || mats[0]).color.clone();
+              const vc = g.attributes.color;
+              if (vc) { const k = (vc.getX(i0) + vc.getX(i1) + vc.getX(i2)) / 3, k2 = (vc.getY(i0) + vc.getY(i1) + vc.getY(i2)) / 3, k3 = (vc.getZ(i0) + vc.getZ(i1) + vc.getZ(i2)) / 3; color.r *= k; color.g *= k2; color.b *= k3; }
+            }
+          }
+        });
+        if (color) lot = { box: new THREE.Box3().setFromObject(o), color };
+      });
+      const outsideList = markOutside(grp);
+      const pick = buildPick(grp);
+      // 第 11 週:牆不和其他東西合併(才能單獨藏起來);牆之間再依材質合併一次(後牆+兩面側牆 → 每種材質 1 個 draw call)
+      // 第 12 週:牆外物件也不和其他東西合併,自己合成「牆外」一組,和牆一起藏/一起回來
+      const wallIds = [...new Set(grp.children.map((o) => o.userData.objId || '').filter((id) => WALL_RX.test(id)))];
+      const outIds = [...new Set(outsideList.map((o) => o.userData.objId || ''))];
+      const r = mergeByMaterial(grp, { keep: [...wallIds, ...outIds] });
+      let walls = null, outside = null;
+      if (wallIds.length) {
+        const tmp = new THREE.Group();
+        r.group.children.filter((c) => WALL_RX.test(c.userData.objId || '')).forEach((c) => tmp.add(c));
+        walls = mergeByMaterial(tmp).group; walls.name = 'walls';
+        r.group.add(walls);
+      }
+      if (outIds.length) {
+        const tmp = new THREE.Group();
+        r.group.children.filter((c) => c.userData.outside).forEach((c) => tmp.add(c));
+        outside = tmp; outside.name = 'outside'; outside.userData.ids = outIds;   // 不再合併(件數少;保留物件身分,測試可以逐件驗可見性)
+        r.group.add(outside);
+      }
+      r.group.traverse((m) => { if (m.isMesh && m.material.userData.skyFade) { skyFade(m.material); m.renderOrder = 5; } });
+      r.group.visible = false;
+      out.groups[bless] = { group: r.group, items, merge: r.stats, pick, lot, walls, outside };
+    }
+    return out;
+  });
+  return cache[room];
+}
+function backdropTris() {
+  let n = 0;
+  if (backdrop.visible) backdrop.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  return n;
+}
+// 第 18 週:每次要求記一個遞增編號;載完(或失敗)時不是最新的要求就直接 return null(不切畫面、不改按鈕、不改訊息)。
+// 連點時畫面停在最後按的房間。lastShow = 最後一次要求(讀不到時退回看得到的房間,加持按鈕就在看得到的房間切);
+// 第 19 週:retryShow = 最後一次讀不到的要求,「再試一次」重跑它。
+let showSeq = 0, lastShow = null, retryShow = null;
+async function show(room, bless) {
+  bless = bless || state.bless;
+  const seq = ++showSeq; lastShow = { room, bless };
+  showMsg('載入中…'); showOverlay('loading');
+  let R;
+  try { R = await loadRoom(room); } catch (e) {
+    delete cache[room];                                         // 讀不到就丟掉快取,下次(含「再試一次」)重讀
+    if (seq !== showSeq) return null;
+    retryShow = { room, bless };
+    if (state.room) lastShow = { room: state.room, bless: state.bless };
+    showOverlay('error', document.querySelector(`[data-room="${room}"]`).textContent);
+    showMsg($('ovText').textContent, true);                     // 第 19 週:蓋層和狀態列同一句
+    $('btnRetry').focus({ preventScroll: true });
+    state.stats = { room, bless, error: 'glb' };
+    return state.stats;
+  }
+  if (seq !== showSeq) return null;
+  showOverlay(null);
+  for (const k of Object.keys(state.rooms)) for (const b of ['before', 'after']) state.rooms[k].groups[b].group.visible = false;
+  if (state.room !== room) state.wallsHidden = false;          // 第 11 週:每次切房間(和重新載入)都回到「顯示牆」
+  state.rooms[room] = R;
+  for (const b of ['before', 'after']) { const g = R.groups[b].group; if (!g.parent) scene.add(g); g.visible = b === bless; }
+  const G = R.groups[bless].group;
+  const kind = R.info.backdrop === 'outdoor' ? 'outdoor' : 'indoor';
+  setBackdrop(kind, bless, R.groups[bless].lot);
+  // 燈光範圍只看房間本身(天空件不算,免得飛機、彩虹把燈拉得很遠)
+  const box = new THREE.Box3();
+  G.traverse((m) => { if (m.isMesh && !m.material.userData.skyFade) box.expandByObject(m); });
+  const bb = new THREE.Box3().setFromObject(G); if (box.isEmpty()) box.copy(bb);
+  lights(box.getCenter(new THREE.Vector3()), Math.min(Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 1), 60));
+  if (state.room !== room) {
+    const c = R.info.camera;
+    setOrbit(kind);
+    camera.fov = c.fov_deg; controls.enableDamping = false; controls.update(); controls.enableDamping = true;
+    camera.position.copy(b2t(c.loc)); controls.target.copy(b2t(c.target)); camera.lookAt(controls.target);
+    camera.updateProjectionMatrix(); controls.update();
+  }
+  state.room = room; state.bless = bless;
+  applyWalls();
+  hideTag();
+  let tris = 0;
+  G.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  tris += backdropTris();
+  renderer.render(scene, camera); invalidate();
+  const calls = renderer.info.render.calls;
+  document.querySelectorAll('[data-room]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.room === room)));
+  document.querySelectorAll('[data-bless]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.bless === bless)));
+  $('blessNow').textContent = '目前：' + BLESS[bless];
+  state.stats = { room, bless, items: R.groups[bless].items, tris: Math.round(tris), calls, meshes: R.groups[bless].merge.meshesOut, backdrop: kind };
+  showMsg(`${R.info.name || room}〔${BLESS[bless]}〕 · 清單物件 ${state.stats.items} 件`);
+  showDebug();
+  return state.stats;
+}
+
+// ---------- 第 11 週:隱藏牆(只在有室內牆的房間出現;預設顯示,切房間、重新載入都回到顯示) ----------
+const btnWalls = $('btnWalls');
+function curWalls() { const R = state.room && state.rooms[state.room]; return R ? R.groups[state.bless].walls : null; }
+function applyWalls() {
+  const R = state.room && state.rooms[state.room];
+  if (R) for (const b of ['before', 'after']) {
+    if (R.groups[b].walls) R.groups[b].walls.visible = !state.wallsHidden;
+    if (R.groups[b].outside) R.groups[b].outside.visible = !state.wallsHidden;   // 第 12 週:牆外那一組跟著牆
+  }
+  const has = !!curWalls();
+  if (!has) state.wallsHidden = false;
+  btnWalls.hidden = !has;
+  btnWalls.textContent = state.wallsHidden ? '顯示牆' : '隱藏牆';
+  btnWalls.setAttribute('aria-pressed', String(state.wallsHidden));
+}
+btnWalls.addEventListener('click', () => {
+  if (!curWalls()) return;
+  state.wallsHidden = !state.wallsHidden;
+  applyWalls();
+  if (state.tag) hideTag();
+  renderer.render(scene, camera);
+});
+
+// ---------- 第 9 週:說明小標籤(只給強調物件;陪襯不能點) ----------
+const tagEl = $('tag');
+const curPick = () => state.room && state.rooms[state.room] ? state.rooms[state.room].groups[state.bless].pick : null;
+function placeTag() {
+  const t = state.tag; if (!t) return;
+  const r = canvas.getBoundingClientRect();
+  const p = t.item.top.clone().project(camera);
+  const behind = p.z > 1 || p.z < -1;
+  const hw = Math.min(tagEl.offsetWidth, r.width - 16) / 2;   // 整個標籤留在畫面裡(物件在畫面邊緣時標籤往內收)
+  const x = Math.min(Math.max((p.x + 1) / 2 * r.width, hw + 8), r.width - hw - 8), y = Math.min(Math.max((1 - p.y) / 2 * r.height, 44), r.height - 4);
+  tagEl.style.left = x + 'px'; tagEl.style.top = y + 'px';
+  tagEl.style.opacity = behind ? '0' : '1';
+}
+function showTag(k, how) {
+  const P = curPick(); if (!P || k == null || !P.items[k]) return hideTag();
+  const it = P.items[k];
+  state.tag = { k, item: it, how };
+  tagEl.replaceChildren(Object.assign(document.createElement('b'), { textContent: it.no }), document.createTextNode(it.name));
+  tagEl.hidden = false; placeTag(); invalidate();
+  $('tagLive').textContent = `${it.no} ${it.name}`;
+}
+function hideTag() { state.tag = null; tagEl.hidden = true; $('tagLive').textContent = ''; invalidate(); }
+function step(d) {
+  const P = curPick(); if (!P || !P.items.length) return;
+  const n = P.items.length;
+  let k = state.tag ? state.tag.k : (d > 0 ? -1 : 0);
+  for (let i = 0; i < n; i++) {                    // 第 12 週:牆藏起來時,牆外的強調物件(看不到)跳過
+    k = ((k + d) % n + n) % n;
+    if (!(state.wallsHidden && P.items[k].outside)) return showTag(k, 'key');
+  }
+  hideTag();
+}
+const ray = new THREE.Raycaster();
+function pickAt(cx, cy) {
+  const P = curPick(); if (!P) return null;
+  const r = canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const gone = (t) => state.wallsHidden && (t === -2 || t === -3 || (t >= 0 && P.items[t].outside));   // 牆和牆外那一組藏起來時不擋、不能點
+  const hit = ray.intersectObject(P.mesh, false).find((h) => !gone(P.tri[h.faceIndex]));
+  if (hit) { const id = P.tri[hit.faceIndex]; if (id >= 0) return id; }
+  // 沒點中三角形(小東西、手指粗):離點擊處 28 px 內最近的強調物件
+  let best = null, bd = 28;
+  P.items.forEach((it, k) => {
+    if (state.wallsHidden && it.outside) return;
+    const p = it.box.getCenter(new THREE.Vector3()).project(camera);
+    if (p.z > 1) return;
+    const d = Math.hypot((p.x + 1) / 2 * r.width - (cx - r.left), (1 - p.y) / 2 * r.height - (cy - r.top));
+    if (d < bd) { bd = d; best = k; }
+  });
+  return hit && best == null ? -1 : best;
+}
+let down = null;
+canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t; down = null;
+  if (moved > 8 || dt > 700) return;               // 拖曳轉動不算點選
+  const k = pickAt(e.clientX, e.clientY);
+  if (k != null && k >= 0) showTag(k, 'pointer'); else hideTag();
+});
+canvas.addEventListener('keydown', (e) => {
+  if (e.key === 'n' || e.key === 'N' || e.key === ']') { step(1); e.preventDefault(); }
+  else if (e.key === 'p' || e.key === 'P' || e.key === '[') { step(-1); e.preventDefault(); }
+  else if (e.key === 'Escape') hideTag();
+});
+$('tagNext').addEventListener('click', () => step(1));
+$('tagPrev').addEventListener('click', () => step(-1));
+
+document.querySelectorAll('[data-room]').forEach((x) => x.addEventListener('click', () => show(x.dataset.room)));
+document.querySelectorAll('[data-bless]').forEach((x) => x.addEventListener('click', () => show(lastShow ? lastShow.room : (state.room || 'courtyard'), x.dataset.bless)));
+// 第 13 週:按下立刻打開對話框、先顯示「讀取中…」,讀完再填內容(以前等讀完檔才打開,慢的時候按了約 4 秒沒反應);
+// 內文用 credits.json 的白話欄位(plain_name、plain_license、plain_used_for),不寫檔案路徑和工具名;讀過一次就不再讀
+let creditsLoad = null;
+function creditsItem(x) {
+  const li = document.createElement('li');
+  const b = document.createElement('b'); b.textContent = x.plain_name || x.name;
+  const lic = document.createElement('div'); lic.className = 'hint'; lic.textContent = `${x.plain_license || x.license}。${x.copyright || ''}`;
+  const p = document.createElement('div'); p.textContent = x.plain_used_for || x.used_for || '';
+  const a = document.createElement('a'); a.href = x.license_file; a.textContent = '授權全文'; a.target = '_blank'; a.rel = 'noopener';
+  li.append(b, p, lic, a); return li;
+}
+$('btnCredits').addEventListener('click', () => {
+  const ul = $('creditsList'), dlg = $('credits');
+  if (!dlg.open) dlg.showModal();
+  if (creditsLoad) return;
+  ul.replaceChildren(Object.assign(document.createElement('li'), { className: 'loading', textContent: '讀取中…' }));
+  creditsLoad = fetch('credits.json').then((r) => { if (!r.ok) throw new Error('credits ' + r.status); return r.json(); })
+    .then((c) => ul.replaceChildren(...c.items.map(creditsItem)))
+    .catch(() => {
+      creditsLoad = null;     // 下次按再試一次
+      ul.replaceChildren(Object.assign(document.createElement('li'), { className: 'err',
+        textContent: '授權與出處的資料暫時讀不到。請檢查網路，關掉這個視窗再按一次「授權與出處」；還是不行就重新整理頁面。' }));
+    });
+});
+$('btnRetry').addEventListener('click', () => { if (retryShow) show(retryShow.room, retryShow.bless); });
+window.__gycReady = true;
+resize();
+const firstShow = show('courtyard', 'before');
+// 測試掛鉤:只在 ?debug=1 時掛(正式開法不對外露出內部物件)
+if (DEBUG) window.__preview = { ready: firstShow, state, show, THREE, scene, renderer, camera, controls, lights, backdrop, setBackdrop, pickAt, showTag, hideTag, step,
+  walls: () => { const w = curWalls(); const R = state.room && state.rooms[state.room], o = R ? R.groups[state.bless].outside : null;
+    return { has: !!w, visible: !!w && w.visible && w.parent && w.parent.visible, hidden: state.wallsHidden, meshes: w ? w.children.length : 0,
+      outside: o ? { ids: o.userData.ids, visible: o.visible && o.parent && o.parent.visible } : null }; },
+  pickables: () => { const P = curPick(); return P ? P.items.map((x) => ({ no: x.no, name: x.name, objId: x.objId })) : []; },
+  tagScreen: (k) => { const P = curPick(); const it = P.items[k]; const r = canvas.getBoundingClientRect(); const p = it.box.getCenter(new THREE.Vector3()).project(camera);
+    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, inView: Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1 }; } };
+renderer.setAnimationLoop(() => {
+  if (controls.update()) dirty = true;   // 阻尼還在動(update 回 true = 鏡頭有變)
+  if (DEBUG || dirty) { dirty = false; renderer.render(scene, camera); if (state.tag) placeTag(); }
+  if (DEBUG) { fps.n++; const t = performance.now(); if (t - fps.t0 >= 1000) { fps.v = Math.round(fps.n * 1000 / (t - fps.t0)); fps.n = 0; fps.t0 = t; showDebug(); } }
+});
+</script>
+</body>
+</html>
